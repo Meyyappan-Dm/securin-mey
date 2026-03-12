@@ -1,0 +1,174 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CPE Viewer</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f4f4f4;
+      }
+      h2 {
+        margin: 0 0 12px;
+      }
+      .bar,
+      .pager {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      input,
+      select,
+      button {
+        padding: 8px;
+        border: 1px solid #bbb;
+        border-radius: 4px;
+      }
+      button {
+        cursor: pointer;
+        background: #222;
+        color: #fff;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+        table-layout: fixed;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 8px;
+        text-align: left;
+        font-size: 12px;
+        vertical-align: top;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      th {
+        background: #eee;
+      }
+      .refs a {
+        display: block;
+      }
+      .more {
+        color: #06c;
+        cursor: pointer;
+      }
+      .empty {
+        padding: 20px;
+        background: #fff;
+        border: 1px solid #ddd;
+        text-align: center;
+      }
+      .pop {
+        position: fixed;
+        inset: 0;
+        background: #0005;
+        display: none;
+        align-items: center;
+        justify-content: center;
+      }
+      .box {
+        background: #fff;
+        padding: 14px;
+        max-width: 520px;
+        max-height: 320px;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>CPE Data</h2>
+    <div class="bar">
+      <input id="t" placeholder="Filter title" />
+      <input id="u22" placeholder="Filter URL_22" />
+      <input id="u23" placeholder="Filter URL_23" />
+      <input id="d" type="date" title="Deprecated before" />
+      <select id="limit">
+        <option>15</option>
+        <option>20</option>
+        <option>30</option>
+        <option>40</option>
+        <option>50</option>
+      </select>
+      <button onclick="load(1)">Search</button>
+    </div>
+    <div id="out"></div>
+    <div class="pager">
+      <button onclick="load(page - 1)">Prev</button><span id="info"></span
+      ><button onclick="load(page + 1)">Next</button>
+    </div>
+    <div class="pop" id="pop" onclick="this.style.display = 'none'">
+      <div class="box" id="box"></div>
+    </div>
+    <script>
+      let page = 1,
+        total = 0;
+      const q = (id) => document.getElementById(id),
+        fmt = (v) =>
+          v
+            ? new Date(v).toLocaleDateString("en-US", {
+                month: "short",
+                day: "2-digit",
+                year: "numeric",
+              })
+            : "";
+      const cut = (s, n = 26) =>
+        s && s.length > n ? s.slice(0, n) + "..." : s || "";
+      function refs(arr) {
+        if (!arr.length) return "";
+        let h = arr
+          .slice(0, 2)
+          .map(
+            (x) => `<a href="${x}" target="_blank" title="${x}">${cut(x)}</a>`,
+          )
+          .join("");
+        if (arr.length > 2)
+          h += `<span class="more" onclick='show(${JSON.stringify(arr)})'>${arr.length - 2} more</span>`;
+        return h;
+      }
+      function show(arr) {
+        q("box").innerHTML = arr
+          .map(
+            (x) =>
+              `<div><a href="${x}" target="_blank" title="${x}">${cut(x, 60)}</a></div>`,
+          )
+          .join("");
+        q("pop").style.display = "flex";
+      }
+      function url(p) {
+        let s = `/api/cpes?page=${p}&limit=${q("limit").value}`;
+        const a = q("t").value,
+          b = q("u22").value,
+          c = q("u23").value,
+          d = q("d").value;
+        if (a || b || c || d) {
+          s = `/api/cpes/search?page=${p}&limit=${q("limit").value}&`;
+          if (a) s += `cpe_title=${encodeURIComponent(a)}&`;
+          if (b) s += `cpe_22_uri=${encodeURIComponent(b)}&`;
+          if (c) s += `cpe_23_uri=${encodeURIComponent(c)}&`;
+          if (d) s += `deprecation_date=${d}&`;
+        }
+        return s;
+      }
+      async function load(p = 1) {
+        if (p < 1) return;
+        const r = await fetch(url(p)),
+          j = await r.json(),
+          rows = j.data || [];
+        page = j.page || p;
+        total = j.total ?? rows.length;
+        q("info").textContent = `Page ${page} | Total ${total}`;
+        q("out").innerHTML = rows.length
+          ? `<table><tr><th>Title</th><th>URL_22</th><th>URL_23</th><th>Deprecated Date 22</th><th>Deprecated Date 23</th><th>References</th></tr>${rows.map((x) => `<tr><td title="${x.cpe_title}">${x.cpe_title}</td><td title="${x.cpe_22_uri || ""}">${x.cpe_22_uri || ""}</td><td title="${x.cpe_23_uri || ""}">${x.cpe_23_uri || ""}</td><td>${fmt(x.cpe_22_deprecation_date)}</td><td>${fmt(x.cpe_23_deprecation_date)}</td><td class="refs">${refs(x.reference_links || [])}</td></tr>`).join("")}</table>`
+          : `<div class="empty">${Object.values({ t: q("t").value, u22: q("u22").value, u23: q("u23").value, d: q("d").value }).some(Boolean) ? "No results found" : "No data found"}</div>`;
+      }
+      load();
+    </script>
+  </body>
+</html>
